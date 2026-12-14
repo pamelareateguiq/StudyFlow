@@ -53,11 +53,7 @@
   .bar i{display:block;height:100%;background:var(--c);transition:width .3s}
   .idea{display:flex;gap:12px;padding:14px;border:2.5px solid var(--line);border-radius:14px;margin-bottom:10px;background:var(--bg)}
   .idea>em{font-style:normal;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;background:var(--b);color:#fff;width:30px;height:30px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center}
-  .flash{min-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:1.1em;cursor:pointer;flex-direction:column;gap:10px}
   .blank{display:inline-block;min-width:64px;background:var(--y);color:#1a1a1a;border-radius:6px;padding:0 8px;font-weight:700}
-  .rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .rate button{padding:14px 4px;border:2.5px solid var(--line);border-radius:14px;font-weight:700;box-shadow:3px 3px 0 var(--line);color:#1a1a1a}
-  .rate button:active{transform:translate(3px,3px);box-shadow:none}
   .opt{display:block;width:100%;text-align:left;padding:13px 16px;margin-top:10px;border:2.5px solid var(--line);border-radius:14px;background:var(--card);font-weight:700}
   .opt.right{background:var(--g);color:#1a1a1a}
   .opt.wrong{background:var(--c);color:#1a1a1a}
@@ -189,15 +185,15 @@
 </div></div>
 
 <script>
-pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const shuf=a=>[...a].sort(()=>Math.random()-.5);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const STOP=new Set('para como pero porque cuando donde entre sobre desde hasta este esta estos estas esto with from have this which también cada otro otra otros otras puede pueden tiene tienen será según además mismo misma hacer sido están muy más menos todo todos todas cual cuales sino aunque mediante través durante después antes dentro fuera ellos ellas nosotros'.split(' '));
 const D={items:[],xp:0,streak:0,last:'',theme:'crema',fs:18,bio:false,font:'',calm:false,round:0,file:'',n:12,mastered:0,key:'',useai:false,model:'',text:'',chat:[]};
 let S={...D};
 try{S={...D,...JSON.parse(localStorage.getItem('sf3')||'{}')}}catch(e){}
-// Migración: modelos viejos fijados ya no existen
 if(S.model==='gemini-2.5-flash'||S.model==='gemini-2.0-flash')S.model='';
 const save=()=>{try{localStorage.setItem('sf3',JSON.stringify(S))}catch(e){}};
 const PER=4;
@@ -257,7 +253,7 @@ function home(){
     :`<div class="card"><h2>Hola</h2><div class="muted">Sube un PDF y lo parto en rondas cortas. Sin presión y sin saturarte.</div></div>`;
   $('#dropT').textContent=S.items.length?'Cambiar de PDF':'Sube el PDF de tu clase';
 }
-$('#file').onchange=e=>{readPDF(e.target.files[0]);e.target.value=''};
+$('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';readPDF(f)};
 
 function parsePages(str,total){
   const m=(str||'').trim().match(/^(\d+)\s*(?:-|a)\s*(\d+)$/i);
@@ -269,56 +265,61 @@ function parsePages(str,total){
 
 async function readPDF(f){
   if(!f)return;
-  $('#status').textContent='Leyendo el PDF…';
-  let t='';
+  const st=$('#status');
   try{
-    const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
-    const [from,to]=parsePages($('#pages').value,pdf.numPages);
-    const pages=[];
-    for(let i=from;i<=to;i++){
-      const c=await(await pdf.getPage(i)).getTextContent();
-      const lines=[];let cur='',lastY=null;
-      c.items.forEach(x=>{
-        const y=x.transform?Math.round(x.transform[5]):0;
-        if(lastY!==null&&Math.abs(y-lastY)>3){lines.push(cur.trim());cur=''}
-        cur+=x.str+' ';lastY=y;
+    if(!window.pdfjsLib){st.textContent='No cargó el lector de PDF. Revisa tu internet y recarga.';return}
+    st.textContent='Leyendo el PDF…';
+    let t='';
+    try{
+      const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+      const [from,to]=parsePages($('#pages').value,pdf.numPages);
+      const pages=[];
+      for(let i=from;i<=to;i++){
+        st.textContent='Leyendo página '+i+' de '+to+'…';
+        const c=await(await pdf.getPage(i)).getTextContent();
+        const lines=[];let cur='',lastY=null;
+        c.items.forEach(x=>{
+          const y=x.transform?Math.round(x.transform[5]):0;
+          if(lastY!==null&&Math.abs(y-lastY)>3){lines.push(cur.trim());cur=''}
+          cur+=x.str+' ';lastY=y;
+        });
+        if(cur.trim())lines.push(cur.trim());
+        pages.push(lines);
+      }
+      const norm=l=>l.toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ').trim();
+      const cnt={};
+      pages.forEach(p=>new Set(p.map(norm)).forEach(k=>{cnt[k]=(cnt[k]||0)+1}));
+      const minRep=Math.max(3,Math.floor(pages.length*0.3));
+      pages.forEach(p=>{
+        p.forEach(l=>{
+          const k=norm(l);
+          if(pages.length>=4&&cnt[k]>=minRep)return;
+          if(/^[\d\s\-–.]*$/.test(l))return;
+          l=l.replace(/[‣▪▫●○■□◆◇►▸➢➤•·]/g,' ').replace(/\s+/g,' ').trim();
+          if(l.length<3)return;
+          t+=l+' ';
+        });
       });
-      if(cur.trim())lines.push(cur.trim());
-      pages.push(lines);
+    }catch(err){st.textContent='No pude leer ese PDF. Necesita texto seleccionable (no un escaneo).';return}
+    t=t.replace(/Ideas clave\s+[A-Za-zÁÉÍÓÚÑáéíóúñ\s]{3,80}?\s+Tema\s+\d+\.?/gi,' ').replace(/\s+/g,' ');
+    if(t.length<200){st.textContent='Encontré muy poco texto.';return}
+    const name=f.name.replace(/\.pdf$/i,'');
+    let items=null;
+    if(S.useai&&S.key){
+      st.textContent='La IA está preparando tus ideas… (puede tardar hasta 1 minuto)';
+      try{items=await aiItems(t)}catch(err){
+        st.textContent='La IA falló ('+err.message+'). Uso el modo básico.';
+        await wait(2500);
+      }
     }
-    // Detectar líneas repetidas en muchas páginas (encabezados y pies)
-    const norm=l=>l.toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ').trim();
-    const cnt={};
-    pages.forEach(p=>new Set(p.map(norm)).forEach(k=>{cnt[k]=(cnt[k]||0)+1}));
-    const minRep=Math.max(3,Math.floor(pages.length*0.3));
-    pages.forEach(p=>{
-      p.forEach(l=>{
-        const k=norm(l);
-        if(pages.length>=4&&cnt[k]>=minRep)return;
-        if(/^[\d\s\-–.]*$/.test(l))return;
-        l=l.replace(/[‣▪▫●○■□◆◇►▸➢➤•·]/g,' ').replace(/\s+/g,' ').trim();
-        if(l.length<3)return;
-        t+=l+' ';
-      });
-    });
-  }catch(err){$('#status').textContent='No pude leer ese PDF. Necesita texto seleccionable (no un escaneo).';return}
-  // Limpieza extra: restos de "Ideas clave ... Tema N" pegados al texto
-  t=t.replace(/Ideas clave\s+[A-Za-zÁÉÍÓÚÑáéíóúñ\s]{3,80}?\s+Tema\s+\d+\.?/gi,' ').replace(/\s+/g,' ');
-  if(t.length<200){$('#status').textContent='Encontré muy poco texto.';return}
-  const name=f.name.replace(/\.pdf$/i,'');
-  let items=null;
-  if(S.useai&&S.key){
-    $('#status').textContent='La IA está preparando tus ideas… (unos segundos)';
-    try{items=await aiItems(t)}catch(err){
-      $('#status').textContent='La IA falló ('+err.message+'). Uso el modo básico.';
-      await new Promise(r=>setTimeout(r,2500));
-    }
+    if(!items||items.length<2)items=ruleItems(t);
+    if(!items||items.length<2){st.textContent='No pude armar ideas con este PDF. Prueba con la IA o con otras páginas.';return}
+    S.items=items;S.round=0;S.file=name;S.text=t.slice(0,40000);S.chat=[];save();
+    st.textContent='Listo: '+items.length+' ideas preparadas.';
+    home();pop();
+  }catch(err){
+    st.textContent='Algo salió mal: '+(err&&err.message?err.message:err);
   }
-  if(!items)items=ruleItems(t);
-  if(!items||items.length<2){$('#status').textContent='No pude armar ideas con este PDF. Prueba con la IA o con otras páginas.';return}
-  S.items=items;S.round=0;S.file=name;S.text=t.slice(0,40000);S.chat=[];save();
-  $('#status').textContent='Listo: '+items.length+' ideas preparadas.';
-  home();pop();
 }
 
 /* ---------- IA (Gemini) con modelo automático ---------- */
@@ -344,7 +345,11 @@ async function pickModel(){
 
 async function gCall(body,retry=true){
   if(!S.model){S.model=await pickModel();save();applyPrefs()}
-  const r=await fetch(gUrl(S.model),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),60000);
+  let r;
+  try{r=await fetch(gUrl(S.model),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal})}
+  catch(e){throw new Error(e.name==='AbortError'?'La IA tardó más de 60 s. Prueba con menos ideas o menos páginas':'Sin conexión con la IA')}
+  finally{clearTimeout(to)}
   if(!r.ok){
     let m='HTTP '+r.status;try{m=(await r.json()).error.message}catch(e){}
     if(retry&&(r.status===404||/no longer available|not found|not supported/i.test(m))){
@@ -354,19 +359,34 @@ async function gCall(body,retry=true){
     throw new Error(m.slice(0,90));
   }
   const j=await r.json();
-  return j.candidates[0].content.parts.map(p=>p.text||'').join('');
+  const parts=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
+  if(!parts)throw new Error('La IA no devolvió texto');
+  return parts.map(p=>p.text||'').join('');
+}
+
+function parseJSONArray(raw){
+  raw=raw.replace(/```json|```/g,'').trim();
+  const a=raw.indexOf('['),b=raw.lastIndexOf(']');
+  if(a<0)throw new Error('respuesta sin formato');
+  if(b>a){try{return JSON.parse(raw.slice(a,b+1))}catch(e){}}
+  // Reparar respuesta cortada: quedarse con los objetos completos
+  const cut=raw.lastIndexOf('},');
+  if(cut>a){try{return JSON.parse(raw.slice(a,cut+1)+']')}catch(e){}}
+  throw new Error('respuesta incompleta');
 }
 
 async function aiItems(text){
   const prompt=`Eres un tutor para un estudiante con TDAH. Del siguiente material de clase, extrae las ${S.n} ideas más importantes, en orden. Ignora portadas, índices, encabezados repetidos, números de página y datos administrativos. Cada idea debe ser CORTA, útil para estudiar y en lenguaje simple.
 Responde SOLO con un arreglo JSON. Cada elemento: {"t":"idea explicada en 1-2 frases simples","q":"pregunta de comprensión corta","a":"respuesta correcta, corta","d":["distractor plausible 1","distractor plausible 2","distractor plausible 3"]}
-Idioma: el mismo del material.
+Los distractores deben parecer respuestas posibles pero ser incorrectos. Idioma: el mismo del material.
 
 MATERIAL:
-${text.slice(0,40000)}`;
-  const raw=(await gCall({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.4}})).replace(/^```json|```$/g,'').trim();
-  const arr=JSON.parse(raw);
-  return arr.filter(x=>x.t&&x.q&&x.a&&Array.isArray(x.d)).map(x=>({t:x.t,q:x.q,a:String(x.a),opts:shuf([String(x.a),...x.d.slice(0,3).map(String)]),ai:1}));
+${text.slice(0,30000)}`;
+  const raw=await gCall({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.4,maxOutputTokens:8192}});
+  const arr=parseJSONArray(raw);
+  const out=arr.filter(x=>x&&x.t&&x.q&&x.a&&Array.isArray(x.d)&&x.d.length>=2).map(x=>({t:String(x.t),q:String(x.q),a:String(x.a),opts:shuf([String(x.a),...x.d.slice(0,3).map(String)]),ai:1}));
+  if(out.length<2)throw new Error('la IA no armó preguntas');
+  return out;
 }
 
 /* ---------- Modo básico (sin IA) ---------- */
@@ -453,34 +473,35 @@ function render(){
     cur().map((it,i)=>`<div class="idea"><em>${i+1}</em><div>${bio(it.t)}</div></div>`).join('')+
     `<div class="row"><button class="btn alt" id="say">Escuchar</button><button class="btn" id="nx">Ya leí</button></div></div>`;
     $('#say').onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(cur().map(x=>x.t).join(' '));u.lang='es-ES';u.rate=.95;speechSynthesis.speak(u)};
-    $('#nx').onclick=()=>{speechSynthesis.cancel();R.phase='cards';R.q=[...cur()];R.d=0;R.flip=false;R.bad=new Set();render()};
+    $('#nx').onclick=()=>{speechSynthesis.cancel();R.phase='cards';R.q=[...cur()];R.d=0;R.bad=new Set();R.o=null;render()};
   }
-      else if(R.phase==='cards'){
-      if(!R.q.length){R.phase='quiz';R.qs=shuf(cur().filter(x=>!R.bad.has(x)));R.i=0;R.sc=0;R.o=null;return render()}
-      const it=R.q[0];
-      if(!R.o||R.o.it!==it)R.o={it,opts:shuf(it.opts)};
-      st.innerHTML=stepper('cards')+`<div class="bar"><i style="width:${R.d/cur().length*100}%"></i></div>
-      <div class="card"><div class="muted">Elige la respuesta correcta</div>
-      <p><b>${withBlank(it.q,'<span class="blank">&nbsp;?&nbsp;</span>')}</b></p>`+
-      R.o.opts.map((o,k)=>`<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')+
-      `<div id="fb"></div></div>
-      <button class="btn alt" id="skip">Esta no tiene sentido, saltar</button>`;
-      $('#skip').onclick=()=>{R.q.shift();R.bad.add(it);R.d++;R.o=null;render()};
-      $$('.opt').forEach(b=>b.onclick=()=>{
-        const o=R.o.opts[+b.dataset.k],ok=o===it.a;
-        $$('.opt').forEach((x,j)=>{x.disabled=true;if(R.o.opts[j]===it.a)x.classList.add('right')});
-        if(!ok)b.classList.add('wrong');
-        $('#skip').style.display='none';
-        $('#fb').innerHTML=`<p>${ok?'¡Eso! Bien hecho.':'Casi. Era <b>'+esc(it.a)+'</b>. Va a volver a salir más tarde.'}</p>
-        ${ok?'':`<p class="muted">${esc(it.t)}</p>`}
-        <button class="btn" id="nq">Siguiente</button>`;
-        $('#nq').onclick=()=>{
-          R.q.shift();
-          if(ok)R.d++;else R.q.splice(Math.min(2,R.q.length),0,it);
-          R.o=null;render();
-        };
-      });
-    }
+  else if(R.phase==='cards'){
+    if(!R.q.length){R.phase='quiz';R.qs=shuf(cur().filter(x=>!R.bad.has(x)));R.i=0;R.sc=0;R.o=null;return render()}
+    const it=R.q[0];
+    if(!R.o||R.o.it!==it)R.o={it,opts:shuf(it.opts)};
+    st.innerHTML=stepper('cards')+`<div class="bar"><i style="width:${R.d/cur().length*100}%"></i></div>
+    <div class="card"><div class="muted">Elige la respuesta correcta</div>
+    <p><b>${withBlank(it.q,'<span class="blank">&nbsp;?&nbsp;</span>')}</b></p>`+
+    R.o.opts.map((o,k)=>`<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')+
+    `<div id="fb"></div></div>
+    <button class="btn alt" id="skip">Esta no tiene sentido, saltar</button>`;
+    $('#skip').onclick=()=>{R.q.shift();R.bad.add(it);R.d++;R.o=null;render()};
+    $$('.opt').forEach(b=>b.onclick=()=>{
+      const o=R.o.opts[+b.dataset.k],ok=o===it.a;
+      $$('.opt').forEach((x,j)=>{x.disabled=true;if(R.o.opts[j]===it.a)x.classList.add('right')});
+      if(!ok)b.classList.add('wrong');
+      $('#skip').style.display='none';
+      $('#fb').innerHTML=`<p>${ok?'¡Eso! Bien hecho.':'Casi. Era <b>'+esc(it.a)+'</b>. Va a volver a salir más tarde.'}</p>
+      ${ok?'':`<p class="muted">${esc(it.t)}</p>`}
+      <button class="btn" id="nq">Siguiente</button>`;
+      $('#nq').onclick=()=>{
+        R.q.shift();
+        if(ok)R.d++;else R.q.splice(Math.min(2,R.q.length),0,it);
+        R.o=null;render();
+      };
+    });
+  }
+  else if(R.phase==='quiz'){
     if(R.i>=R.qs.length)return finish();
     const it=R.qs[R.i],ci=it.opts.indexOf(it.a);
     st.innerHTML=stepper('quiz')+`<div class="bar"><i style="width:${R.i/R.qs.length*100}%"></i></div><div class="card"><div class="muted">Pregunta ${R.i+1} de ${R.qs.length}</div><p><b>${withBlank(it.q,'<span class="blank">&nbsp;?&nbsp;</span>')}</b></p>`+
