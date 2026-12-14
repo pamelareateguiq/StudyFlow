@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StudyFlow</title>
+<meta name="theme-color" content="#ffd23f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="StudyFlow">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  body[data-theme=crema]{--bg:#f6f0e4;--card:#fffdf8;--ink:#1a1a1a;--soft:#ebe3d0;--muted:#6b6557;--line:#1a1a1a}
+  body[data-theme=noche]{--bg:#17171a;--card:#232328;--ink:#f1ece0;--soft:#2f2f36;--muted:#a09a8c;--line:#f1ece0}
+  body[data-theme=salvia]{--bg:#e4ece3;--card:#f7faf6;--ink:#1d2b22;--soft:#d0dccf;--muted:#5c6d60;--line:#1d2b22}
+  :root{--y:#ffd23f;--c:#ff6b4a;--b:#4d7cfe;--g:#2ec4a0;--fs:18px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-size:var(--fs);line-height:1.6;padding-bottom:96px}
+  body.f-sys{font-family:system-ui,sans-serif}
+  body.f-dys{font-family:"Trebuchet MS",Verdana,sans-serif;letter-spacing:.04em;word-spacing:.12em}
+  body.calm *{animation:none!important;transition:none!important}
+  h1,h2,.logo{font-family:"Bricolage Grotesque","Atkinson Hyperlegible",sans-serif;margin:0}
+  h2{font-size:1.4em;line-height:1.2;margin-bottom:8px}
+  .top{display:flex;justify-content:space-between;align-items:center;max-width:620px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 18px 6px}
+  .logo{font-size:1.5em;font-weight:800}
+  .logo i{font-style:normal;background:var(--y);color:#1a1a1a;padding:0 6px;border-radius:6px}
+  .chip{display:inline-block;border:2.5px solid var(--line);background:var(--card);border-radius:99px;padding:2px 12px;font-weight:700;font-size:.85em;margin-left:6px;color:var(--ink);font-family:inherit}
+  main{max-width:620px;margin:0 auto;padding:10px 18px}
+  .view{display:none}.view.on{display:block;animation:in .25s ease}
+  @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .card{background:var(--card);border:2.5px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px;box-shadow:4px 4px 0 var(--line)}
+  .muted{color:var(--muted);font-size:.88em}
+  button{font:inherit;color:var(--ink);cursor:pointer}
+  .btn{display:block;width:100%;padding:15px;border:2.5px solid var(--line);border-radius:14px;font-weight:700;background:var(--y);color:#1a1a1a;box-shadow:3px 3px 0 var(--line);margin-top:12px;transition:transform .08s,box-shadow .08s}
+  .btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--line)}
+  .btn.alt{background:var(--card);color:var(--ink)}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+  .stat{border:2.5px solid var(--line);border-radius:14px;padding:10px;text-align:center;background:var(--card)}
+  .stat b{display:block;font-family:"Bricolage Grotesque",sans-serif;font-size:1.6em;line-height:1.1}
+  .drop{display:block;text-align:center;border-style:dashed;cursor:pointer;background:var(--soft)}
+  .steps{display:flex;gap:6px;margin-bottom:6px}
+  .steps div{flex:1;text-align:center;padding:6px 2px;border:2.5px solid var(--line);border-radius:10px;font-weight:700;font-size:.78em;background:var(--card);color:var(--muted)}
+  .steps .on{background:var(--y);color:#1a1a1a}
+  .steps .ok{background:var(--g);color:#1a1a1a}
+  .bar{height:14px;border:2.5px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card);margin:10px 0 16px}
+  .bar i{display:block;height:100%;background:var(--c);transition:width .3s}
+  .idea{display:flex;gap:12px;padding:14px;border:2.5px solid var(--line);border-radius:14px;margin-bottom:10px;background:var(--bg)}
+  .idea>em{font-style:normal;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;background:var(--b);color:#fff;width:30px;height:30px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .flash{min-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:1.1em;cursor:pointer;flex-direction:column;gap:10px}
+  .blank{display:inline-block;min-width:64px;background:var(--y);color:#1a1a1a;border-radius:6px;padding:0 8px;font-weight:700}
+  .rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .rate button{padding:14px 4px;border:2.5px solid var(--line);border-radius:14px;font-weight:700;box-shadow:3px 3px 0 var(--line);color:#1a1a1a}
+  .rate button:active{transform:translate(3px,3px);box-shadow:none}
+  .opt{display:block;width:100%;text-align:left;padding:13px 16px;margin-top:10px;border:2.5px solid var(--line);border-radius:14px;background:var(--card);font-weight:700}
+  .opt.right{background:var(--g);color:#1a1a1a}
+  .opt.wrong{background:var(--c);color:#1a1a1a}
+  .big{font-family:"Bricolage Grotesque",sans-serif;font-size:3em;font-weight:800;text-align:center}
+  .ring{position:relative;width:230px;height:230px;margin:14px auto}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:"Bricolage Grotesque",sans-serif;font-size:2.8em;font-weight:800;font-variant-numeric:tabular-nums}
+  input[type=text],input[type=password],select{font:inherit;width:100%;padding:12px;border:2.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);margin-top:6px}
+  .pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .pick button{padding:8px 16px;border:2.5px solid var(--line);border-radius:99px;background:var(--card);font-weight:700}
+  .pick button.sel{background:var(--y);color:#1a1a1a}
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom));background:var(--bg);border-top:2.5px solid var(--line);z-index:5}
+  nav button{flex:1;padding:12px 4px;background:var(--card);border:2.5px solid var(--line);border-radius:14px;font-weight:700;font-size:.9em}
+  nav button.on{background:var(--y);color:#1a1a1a}
+  #set{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;z-index:10}
+  #set.on{display:flex}
+  #set>div{background:var(--bg);width:100%;max-width:620px;margin:0 auto;border:2.5px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:20px;max-height:88vh;overflow:auto}
+  .lbl{font-weight:700;margin-top:16px;display:block}
+  .pop{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+  .pop span{position:absolute;top:-20px;width:12px;height:12px;border:2px solid #1a1a1a;animation:fall 2s linear forwards}
+  @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+  b.bo{font-weight:700}
+  /* Chat */
+  #msgs{display:flex;flex-direction:column;gap:10px;padding-bottom:150px}
+  .msg{max-width:88%;padding:12px 14px;border:2.5px solid var(--line);border-radius:16px;word-wrap:break-word}
+  .msg.u{align-self:flex-end;background:var(--y);color:#1a1a1a;border-bottom-right-radius:4px}
+  .msg.a{align-self:flex-start;background:var(--card);border-bottom-left-radius:4px}
+  .msg.a.e{background:var(--c);color:#1a1a1a}
+  .dots{display:inline-block;animation:bl 1s infinite}
+  @keyframes bl{50%{opacity:.3}}
+  .chatbar{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 14px;z-index:4}
+  .chatbar>div{max-width:620px;margin:0 auto}
+  .chatbar .pick{margin:0 0 8px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+  .chatbar .pick button{white-space:nowrap;font-size:.85em;padding:6px 12px}
+  .chatbar .in{display:flex;gap:8px}
+  .chatbar input{margin:0}
+  .chatbar .go{width:auto;margin:0;padding:0 18px}
+</style>
+</head>
+<body data-theme="crema">
+
+<div class="top">
+  <div class="logo">Study<i>Flow</i></div>
+  <div><span class="chip" id="pxp">0 XP</span><span class="chip" id="pst">Racha 0</span><button class="chip" id="gear" aria-label="Ajustes">Ajustes</button></div>
+</div>
+
+<main>
+  <section class="view on" id="home">
+    <div id="homeTop"></div>
+    <label class="card drop" id="drop">
+      <h2 id="dropT">Sube el PDF de tu clase</h2>
+      <div class="muted" id="status">Toca aquí para elegirlo.</div>
+      <input type="file" id="file" accept="application/pdf" hidden>
+    </label>
+    <div class="card">
+      <b>¿Cuántas ideas sacamos?</b>
+      <div class="pick" id="nchips"><button data-n="8">8</button><button data-n="12">12</button><button data-n="20">20</button><button data-n="40">40</button></div>
+      <div class="muted" id="aiState" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <section class="view" id="session"><div id="stage"></div></section>
+
+  <section class="view" id="chat">
+    <div id="msgs"></div>
+    <div class="chatbar"><div>
+      <div class="pick" id="quick">
+        <button data-p="Explícamelo más simple, como si tuviera 12 años.">Más simple</button>
+        <button data-p="Dame un ejemplo de la vida real.">Un ejemplo</button>
+        <button data-p="Resume lo más importante del material en 3 puntos.">Resumen en 3</button>
+        <button data-p="Hazme una pregunta para ver si entendí.">Pregúntame</button>
+      </div>
+      <div class="in"><input type="text" id="cin" placeholder="Pregunta algo de tu PDF…" autocomplete="off"><button class="btn go" id="csend">Enviar</button></div>
+    </div></div>
+  </section>
+
+  <section class="view" id="focus">
+    <div class="card">
+      <h2>Modo enfoque</h2>
+      <input type="text" id="task" placeholder="¿Qué vas a hacer? (1 sola cosa)">
+      <div class="ring">
+        <svg width="230" height="230">
+          <circle cx="115" cy="115" r="100" stroke="var(--soft)" stroke-width="16" fill="none"/>
+          <circle id="arc" cx="115" cy="115" r="100" stroke="var(--c)" stroke-width="16" fill="none" stroke-linecap="round" stroke-dasharray="628" stroke-dashoffset="0"/>
+        </svg>
+        <div class="t" id="time">10:00</div>
+      </div>
+      <div class="pick" id="mchips" style="justify-content:center"><button data-m="5">5</button><button data-m="10" class="sel">10</button><button data-m="15">15</button><button data-m="25">25</button><span style="align-self:center" class="muted">min</span></div>
+      <button class="btn" id="start">Empezar</button>
+      <p class="muted" id="tip" style="text-align:center">Empezar es lo más difícil. Con 5 minutos ya ganaste.</p>
+    </div>
+  </section>
+</main>
+
+<nav id="nav">
+  <button data-v="home" class="on">Inicio</button>
+  <button data-v="session">Estudiar</button>
+  <button data-v="chat">Chat</button>
+  <button data-v="focus">Enfoque</button>
+</nav>
+
+<div id="set"><div>
+  <h2>Ajustes</h2>
+  <span class="lbl">Tema</span>
+  <div class="pick" id="themes"><button data-th="crema">Crema</button><button data-th="noche">Noche</button><button data-th="salvia">Salvia</button></div>
+  <span class="lbl">Letra</span>
+  <select id="font"><option value="">Legible (recomendada)</option><option value="dys">Amigable</option><option value="sys">Del sistema</option></select>
+  <span class="lbl">Tamaño</span>
+  <input type="range" id="fs" min="15" max="28" style="width:100%">
+  <label class="lbl"><input type="checkbox" id="bio"> Lectura biónica (resalta el inicio de las palabras)</label>
+  <label class="lbl"><input type="checkbox" id="calm"> Sin animaciones ni confeti</label>
+
+  <div class="card" style="margin-top:20px">
+    <b>IA gratis (Gemini)</b>
+    <div class="muted">Saca tu clave gratis en aistudio.google.com/apikey. Se guarda solo en tu dispositivo. Con IA, el texto del PDF y tus mensajes se envían a Google.</div>
+    <input type="password" id="key" placeholder="Pega tu API key aquí" autocomplete="off">
+    <label class="lbl"><input type="checkbox" id="useai"> Usar IA al subir PDFs</label>
+    <span class="lbl">Modelo</span>
+    <input type="text" id="model" placeholder="gemini-2.5-flash">
+    <div class="muted">Si da error, prueba otro nombre de modelo de la lista de AI Studio.</div>
+  </div>
+
+  <button class="btn alt" id="clrchat">Borrar el chat</button>
+  <button class="btn alt" id="wipe">Borrar todos mis datos</button>
+  <button class="btn" id="closeSet">Listo</button>
+</div></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const shuf=a=>[...a].sort(()=>Math.random()-.5);
+const STOP=new Set('para como pero porque cuando donde entre sobre desde hasta este esta estos estas esto with from have this which también cada otro otra otros otras puede pueden tiene tienen será según además mismo misma hacer sido están muy más menos todo todos todas cual cuales sino aunque mediante través durante después antes dentro fuera ellos ellas nosotros'.split(' '));
+const D={items:[],xp:0,streak:0,last:'',theme:'crema',fs:18,bio:false,font:'',calm:false,round:0,file:'',n:12,mastered:0,key:'',useai:false,model:'gemini-2.5-flash',text:'',chat:[]};
+let S={...D};
+try{S={...D,...JSON.parse(localStorage.getItem('sf3')||'{}')}}catch(e){}
+const save=()=>{try{localStorage.setItem('sf3',JSON.stringify(S))}catch(e){}};
+const PER=4;
+
+/* ---------- Ajustes ---------- */
+function applyPrefs(){
+  document.body.dataset.theme=S.theme;
+  document.body.className=(S.font?'f-'+S.font:'')+(S.calm?' calm':'');
+  document.documentElement.style.setProperty('--fs',S.fs+'px');
+  $('#pxp').textContent=S.xp+' XP';$('#pst').textContent='Racha '+S.streak;
+  $('#fs').value=S.fs;$('#font').value=S.font;$('#bio').checked=S.bio;$('#calm').checked=S.calm;
+  $('#key').value=S.key;$('#useai').checked=S.useai;$('#model').value=S.model;
+  $$('#themes button').forEach(b=>b.classList.toggle('sel',b.dataset.th===S.theme));
+  $$('#nchips button').forEach(b=>b.classList.toggle('sel',+b.dataset.n===S.n));
+  $('#aiState').textContent=(S.useai&&S.key)?'IA activada: ideas y preguntas más inteligentes.':'IA apagada: modo básico. Actívala en Ajustes.';
+}
+$('#gear').onclick=()=>$('#set').classList.add('on');
+$('#closeSet').onclick=()=>$('#set').classList.remove('on');
+$('#themes').onclick=e=>{if(e.target.dataset.th){S.theme=e.target.dataset.th;save();applyPrefs()}};
+$('#font').onchange=e=>{S.font=e.target.value;save();applyPrefs()};
+$('#fs').oninput=e=>{S.fs=+e.target.value;save();applyPrefs()};
+$('#bio').onchange=e=>{S.bio=e.target.checked;save()};
+$('#calm').onchange=e=>{S.calm=e.target.checked;save();applyPrefs()};
+$('#key').onchange=e=>{S.key=e.target.value.trim();save();applyPrefs()};
+$('#useai').onchange=e=>{S.useai=e.target.checked;save();applyPrefs()};
+$('#model').onchange=e=>{S.model=e.target.value.trim()||D.model;save();applyPrefs()};
+$('#clrchat').onclick=()=>{S.chat=[];save();chatRender();$('#set').classList.remove('on')};
+$('#wipe').onclick=()=>{if(confirm('¿Borrar todo tu progreso, tus tarjetas y tu chat?')){S={...D};save();applyPrefs();home();chatRender()}};
+$('#nchips').onclick=e=>{if(e.target.dataset.n){S.n=+e.target.dataset.n;save();applyPrefs()}};
+
+/* ---------- Navegación ---------- */
+function go(v){
+  $$('.view').forEach(x=>x.classList.toggle('on',x.id===v));
+  $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  window.scrollTo(0,0);
+  if(v==='session')openSession();
+  if(v==='home')home();
+  if(v==='chat')chatRender();
+}
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)};
+
+/* ---------- Inicio ---------- */
+function home(){
+  const rounds=Math.ceil(S.items.length/PER);
+  $('#homeTop').innerHTML=S.items.length?`
+    <div class="stats">
+      <div class="stat"><b>${Math.min(S.round,rounds)}/${rounds}</b><span class="muted">rondas</span></div>
+      <div class="stat"><b>${S.mastered}</b><span class="muted">acertadas</span></div>
+      <div class="stat"><b>${S.xp}</b><span class="muted">XP</span></div>
+    </div>
+    <div class="card"><div class="muted">Estudiando</div><h2>${esc(S.file||'tu clase')}</h2>
+    <div class="muted">Cada ronda dura unos 5 min. Puedes parar cuando quieras.</div>
+    <button class="btn" onclick="go('session')">${S.round?'Seguir con':'Empezar'} la ronda ${Math.min(S.round+1,rounds)}</button>
+    <button class="btn alt" onclick="go('chat')">Preguntarle al chat</button></div>`
+    :`<div class="card"><h2>Hola</h2><div class="muted">Sube un PDF y lo parto en rondas cortas. Sin presión y sin saturarte.</div></div>`;
+  $('#dropT').textContent=S.items.length?'Cambiar de PDF':'Sube el PDF de tu clase';
+}
+$('#file').onchange=e=>readPDF(e.target.files[0]);
+
+async function readPDF(f){
+  if(!f)return;
+  $('#status').textContent='Leyendo el PDF…';
+  let t='';
+  try{
+    const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+    for(let i=1;i<=pdf.numPages;i++){const c=await(await pdf.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(' ')+' '}
+  }catch(err){$('#status').textContent='No pude leer ese PDF. Necesita texto seleccionable (no un escaneo).';return}
+  t=t.replace(/\s+/g,' ');
+  if(t.length<200){$('#status').textContent='Encontré muy poco texto.';return}
+  const name=f.name.replace(/\.pdf$/i,'');
+  let items=null;
+  if(S.useai&&S.key){
+    $('#status').textContent='La IA está preparando tus ideas… (unos segundos)';
+    try{items=await aiItems(t)}catch(err){
+      $('#status').textContent='La IA falló ('+err.message+'). Uso el modo básico.';
+      await new Promise(r=>setTimeout(r,1800));
+    }
+  }
+  if(!items)items=ruleItems(t);
+  if(!items||items.length<2){$('#status').textContent='No pude armar ideas con este PDF.';return}
+  S.items=items;S.round=0;S.file=name;S.text=t.slice(0,40000);S.chat=[];save();
+  $('#status').textContent='Listo: '+items.length+' ideas preparadas.';
+  home();pop();
+}
+
+/* ---------- IA (Gemini) ---------- */
+const gUrl=()=>`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.model)}:generateContent?key=${encodeURIComponent(S.key)}`;
+async function gCall(body){
+  const r=await fetch(gUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error.message.slice(0,90)}catch(e){}throw new Error(m)}
+  const j=await r.json();
+  return j.candidates[0].content.parts.map(p=>p.text||'').join('');
+}
+async function aiItems(text){
+  const prompt=`Eres un tutor para un estudiante con TDAH. Del siguiente material de clase, extrae las ${S.n} ideas más importantes, en orden. Cada idea debe ser CORTA y en lenguaje simple.
+Responde SOLO con un arreglo JSON. Cada elemento: {"t":"idea explicada en 1-2 frases simples","q":"pregunta de comprensión corta","a":"respuesta correcta, corta","d":["distractor plausible 1","distractor plausible 2","distractor plausible 3"]}
+Idioma: el mismo del material.
+
+MATERIAL:
+${text.slice(0,40000)}`;
+  const raw=(await gCall({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.4}})).replace(/^```json|```$/g,'').trim();
+  const arr=JSON.parse(raw);
+  return arr.filter(x=>x.t&&x.q&&x.a&&Array.isArray(x.d)).map(x=>({t:x.t,q:x.q,a:String(x.a),opts:shuf([String(x.a),...x.d.slice(0,3).map(String)]),ai:1}));
+}
+
+/* ---------- Modo básico (sin IA) ---------- */
+function ruleItems(text){
+  const ss=(text.match(/[^.!?]+[.!?]/g)||[]).map(s=>s.trim()).filter(s=>s.length>50&&s.length<230);
+  if(ss.length<4)return null;
+  const freq={};
+  (text.toLowerCase().match(/[a-záéíóúñü]{5,}/g)||[]).forEach(w=>{if(!STOP.has(w))freq[w]=(freq[w]||0)+1});
+  const sc=ss.map((s,i)=>{const ws=s.toLowerCase().match(/[a-záéíóúñü]{5,}/g)||[];return{s,i,v:ws.reduce((a,w)=>a+(freq[w]||0),0)/Math.sqrt(ws.length+1)}});
+  const top=sc.sort((a,b)=>b.v-a.v).slice(0,S.n).sort((a,b)=>a.i-b.i).map(x=>x.s);
+  const keys=Object.keys(freq).filter(w=>freq[w]>1);
+  return top.map(s=>{
+    const ws=(s.toLowerCase().match(/[a-záéíóúñü]{5,}/g)||[]).filter(w=>!STOP.has(w)).sort((a,b)=>(freq[b]||0)-(freq[a]||0));
+    if(!ws.length)return null;
+    const a=ws[0],dis=shuf(keys.filter(k=>k!==a)).slice(0,3);
+    if(dis.length<3)return null;
+    return{t:s,q:s.replace(new RegExp(a,'i'),'_____'),a,opts:shuf([a,...dis])};
+  }).filter(Boolean);
+}
+
+/* ---------- Chat con el PDF ---------- */
+let busy=false;
+const fmt=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[*-] /gm,'• ').replace(/\n/g,'<br>');
+function chatRender(){
+  const hi='<div class="muted" style="text-align:center;margin-top:20px">Pregúntame lo que quieras sobre tu PDF.<br>Respondo corto y claro. Usa los botones de abajo si no sabes qué preguntar.</div>';
+  $('#msgs').innerHTML=(S.chat.length?S.chat.map(m=>`<div class="msg ${m.r}${m.e?' e':''}">${fmt(m.t)}</div>`).join(''):hi)+(busy?'<div class="msg a"><span class="dots">Pensando…</span></div>':'');
+  setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),30);
+}
+async function send(txt){
+  txt=(txt||'').trim();if(!txt||busy)return;
+  if(!S.text){S.chat.push({r:'a',t:'Primero sube un PDF en Inicio para que pueda ayudarte con él.',e:1});chatRender();return}
+  if(!S.key){S.chat.push({r:'a',t:'Para usar el chat necesito tu clave gratis de Gemini. Ponla en Ajustes.',e:1});chatRender();return}
+  S.chat.push({r:'u',t:txt});busy=true;chatRender();
+  const hist=S.chat.filter(m=>!m.e).slice(-10).map(m=>({role:m.r==='u'?'user':'model',parts:[{text:m.t}]}));
+  const sys=`Eres un tutor amable para un estudiante con TDAH. Respondes SOLO con base en el MATERIAL de abajo; si algo no está ahí, dilo y da una ayuda general breve.
+Reglas: respuestas CORTAS (máximo 5 líneas), lenguaje simple, una sola idea a la vez. Usa viñetas cortas si hay varios puntos. Pon en **negritas** las palabras clave. Nunca des muros de texto. Termina con una mini pregunta o siguiente paso solo si ayuda. Tono cálido, sin regañar. Responde en el idioma del estudiante.
+
+MATERIAL:
+${S.text}`;
+  try{
+    const out=await gCall({systemInstruction:{parts:[{text:sys}]},contents:hist,generationConfig:{temperature:.5}});
+    S.chat.push({r:'a',t:out.trim()});
+  }catch(err){S.chat.push({r:'a',t:'No pude responder: '+err.message,e:1})}
+  S.chat=S.chat.slice(-40);busy=false;save();chatRender();
+}
+$('#csend').onclick=()=>{const v=$('#cin').value;$('#cin').value='';send(v)};
+$('#cin').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#csend').click()}};
+$('#quick').onclick=e=>{if(e.target.dataset.p)send(e.target.dataset.p)};
+
+/* ---------- Sesión guiada ---------- */
+let R={phase:'',r:0};
+function openSession(){
+  if(!S.items.length){$('#stage').innerHTML=`<div class="card"><h2>Primero sube un PDF</h2><button class="btn" onclick="go('home')">Ir a inicio</button></div>`;R.phase='';return}
+  if(S.round*PER>=S.items.length)S.round=0;
+  R={phase:'read',r:S.round};render();
+}
+const cur=()=>S.items.slice(R.r*PER,R.r*PER+PER);
+const bio=s=>S.bio?esc(s).replace(/[A-Za-zÁÉÍÓÚÑáéíóúñü]+/g,w=>{const k=Math.ceil(w.length/2);return `<b class="bo">${w.slice(0,k)}</b>${w.slice(k)}`}):esc(s);
+const withBlank=(q,fill)=>esc(q).replace('_____',fill);
+const stepper=p=>{const o=['read','cards','quiz'],i=o.indexOf(p);
+  return `<div class="steps">${['1 Leer','2 Practicar','3 Quiz'].map((t,k)=>`<div class="${k===i?'on':k<i?'ok':''}">${t}</div>`).join('')}</div>
+  <div class="muted">Ronda ${R.r+1} de ${Math.ceil(S.items.length/PER)}</div>`};
+
+function render(){
+  const st=$('#stage');
+  if(R.phase==='read'){
+    st.innerHTML=stepper('read')+`<div class="card" style="margin-top:12px"><h2>Lee con calma</h2><div class="muted" style="margin-bottom:12px">Solo ${cur().length} ideas. Todavía no hay que memorizar.</div>`+
+    cur().map((it,i)=>`<div class="idea"><em>${i+1}</em><div>${bio(it.t)}</div></div>`).join('')+
+    `<div class="row"><button class="btn alt" id="say">Escuchar</button><button class="btn" id="nx">Ya leí</button></div></div>`;
+    $('#say').onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(cur().map(x=>x.t).join(' '));u.lang='es-ES';u.rate=.95;speechSynthesis.speak(u)};
+    $('#nx').onclick=()=>{speechSynthesis.cancel();R.phase='cards';R.q=[...cur()];R.d=0;R.flip=false;render()};
+  }
+  else if(R.phase==='cards'){
+    if(!R.q.length){R.phase='quiz';R.qs=shuf(cur());R.i=0;R.sc=0;return render()}
+    const it=R.q[0];
+    const front=withBlank(it.q,'<span class="blank">&nbsp;?&nbsp;</span>');
+    const back=it.q.includes('_____')?withBlank(it.q,`<span class="blank">${esc(it.a)}</span>`):`<div class="muted">${esc(it.q)}</div><div><span class="blank">${esc(it.a)}</span></div><div class="muted">${esc(it.t)}</div>`;
+    st.innerHTML=stepper('cards')+`<div class="bar"><i style="width:${R.d/cur().length*100}%"></i></div>
+    <div class="card flash" id="fl">${R.flip?back:front}</div>
+    ${R.flip?`<div class="rate"><button style="background:var(--g)" data-r="2">Lo sé</button><button style="background:var(--y)" data-r="1">Dudo</button><button style="background:var(--c)" data-r="0">Ni idea</button></div>`
+    :`<div class="muted" style="text-align:center">Piensa tu respuesta y toca la tarjeta</div>`}`;
+    $('#fl').onclick=()=>{if(!R.flip){R.flip=true;render()}};
+    $$('.rate button').forEach(b=>b.onclick=()=>{
+      const r=+b.dataset.r,x=R.q.shift();
+      if(r===2)R.d++;else R.q.splice(Math.min(r===1?3:2,R.q.length),0,x);
+      R.flip=false;render()});
+  }
+  else if(R.phase==='quiz'){
+    if(R.i>=R.qs.length)return finish();
+    const it=R.qs[R.i],ci=it.opts.indexOf(it.a);
+    st.innerHTML=stepper('quiz')+`<div class="bar"><i style="width:${R.i/R.qs.length*100}%"></i></div><div class="card"><div class="muted">Pregunta ${R.i+1} de ${R.qs.length}</div><p><b>${withBlank(it.q,'<span class="blank">&nbsp;?&nbsp;</span>')}</b></p>`+
+    it.opts.map((o,k)=>`<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')+`<div id="fb"></div></div>`;
+    $$('.opt').forEach(b=>b.onclick=()=>{
+      const k=+b.dataset.k,ok=k===ci;if(ok)R.sc++;
+      $$('.opt').forEach((x,j)=>{x.disabled=true;if(j===ci)x.classList.add('right')});
+      if(!ok)b.classList.add('wrong');
+      $('#fb').innerHTML=`<p>${ok?'¡Eso! +10 XP':'Casi. Era <b>'+esc(it.a)+'</b>. Así se aprende.'}</p><button class="btn" id="nq">Siguiente</button>`;
+      $('#nq').onclick=()=>{R.i++;render()};
+    });
+  }
+}
+
+function finish(){
+  const gain=R.sc*10+5;S.xp+=gain;S.mastered+=R.sc;
+  const today=new Date().toDateString();
+  if(S.last!==today){const y=new Date(Date.now()-864e5).toDateString();S.streak=S.last===y?S.streak+1:1;S.last=today}
+  S.round=R.r+1;save();applyPrefs();pop();
+  const more=S.round*PER<S.items.length;
+  $('#stage').innerHTML=`<div class="card" style="text-align:center"><div class="big">¡Hecho!</div><h2>Ronda completada</h2>
+  <p>Acertaste <b>${R.sc}/${R.qs.length}</b> y ganaste <b>+${gain} XP</b>.</p>
+  <p class="muted">${more?'Un descanso de 2 minutos ayuda a fijar lo aprendido.':'Terminaste todo el PDF.'}</p>
+  ${more?`<button class="btn" id="nr">Otra ronda</button><button class="btn alt" id="br">Descansar 2 min</button>`:`<button class="btn" id="rs">Repasar desde el inicio</button>`}
+  <button class="btn alt" onclick="go('chat')">Preguntar una duda</button>
+  <button class="btn alt" onclick="go('home')">Salir por hoy</button></div>`;
+  if(more){$('#nr').onclick=()=>{R={phase:'read',r:S.round};render()};$('#br').onclick=()=>{go('focus');setM(2)}}
+  else $('#rs').onclick=()=>{S.round=0;save();openSession()};
+}
+
+/* ---------- Confeti ---------- */
+function pop(){
+  if(S.calm)return;
+  const d=document.createElement('div');d.className='pop';
+  const cols=['#ffd23f','#ff6b4a','#4d7cfe','#2ec4a0'];
+  for(let i=0;i<28;i++){const s=document.createElement('span');s.style.background=cols[i%4];s.style.left=Math.random()*100+'%';s.style.animationDelay=Math.random()*.6+'s';d.appendChild(s)}
+  document.body.appendChild(d);setTimeout(()=>d.remove(),3000);
+}
+
+/* ---------- Enfoque ---------- */
+let mins=10,left=600,iv=null;const C=628;
+function tick(){
+  $('#time').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+  $('#arc').style.strokeDashoffset=C*(1-left/(mins*60));
+}
+function setM(m){mins=m;left=m*60;clearInterval(iv);iv=null;$('#start').textContent='Empezar';
+  $$('#mchips button').forEach(b=>b.classList.toggle('sel',+b.dataset.m===m));tick()}
+$('#mchips').onclick=e=>{if(e.target.dataset.m)setM(+e.target.dataset.m)};
+$('#start').onclick=()=>{
+  if(iv){clearInterval(iv);iv=null;$('#start').textContent='Seguir';return}
+  $('#start').textContent='Pausa';$('#tip').textContent='Una sola cosa. Tú puedes.';
+  iv=setInterval(()=>{left--;tick();if(left<=0){clearInterval(iv);iv=null;beep();pop();
+    $('#tip').textContent='¡Tiempo! Levántate, estírate y toma agua.';setM(mins)}},1000);
+};
+function beep(){try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=660;o.start();setTimeout(()=>o.stop(),400);navigator.vibrate&&navigator.vibrate(300)}catch(e){}}
+
+/* ---------- PWA ---------- */
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+applyPrefs();home();tick();
+</script>
+</body>
+</html>
