@@ -80,7 +80,6 @@
   .pop span{position:absolute;top:-20px;width:12px;height:12px;border:2px solid #1a1a1a;animation:fall 2s linear forwards}
   @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
   b.bo{font-weight:700}
-  /* Chat */
   #msgs{display:flex;flex-direction:column;gap:10px;padding-bottom:150px}
   .msg{max-width:88%;padding:12px 14px;border:2.5px solid var(--line);border-radius:16px;word-wrap:break-word}
   .msg.u{align-self:flex-end;background:var(--y);color:#1a1a1a;border-bottom-right-radius:4px}
@@ -115,6 +114,9 @@
     <div class="card">
       <b>¿Cuántas ideas sacamos?</b>
       <div class="pick" id="nchips"><button data-n="8">8</button><button data-n="12">12</button><button data-n="20">20</button><button data-n="40">40</button></div>
+      <b style="display:block;margin-top:16px">Páginas a usar (opcional)</b>
+      <input type="text" id="pages" placeholder="Ej: 3-12 (para saltar portada e índice)" inputmode="text" autocomplete="off">
+      <div class="muted" style="margin-top:6px">Escríbelo antes de subir el PDF. Déjalo vacío para usar todo.</div>
       <div class="muted" id="aiState" style="margin-top:10px"></div>
     </div>
   </section>
@@ -250,7 +252,15 @@ function home(){
     :`<div class="card"><h2>Hola</h2><div class="muted">Sube un PDF y lo parto en rondas cortas. Sin presión y sin saturarte.</div></div>`;
   $('#dropT').textContent=S.items.length?'Cambiar de PDF':'Sube el PDF de tu clase';
 }
-$('#file').onchange=e=>readPDF(e.target.files[0]);
+$('#file').onchange=e=>{readPDF(e.target.files[0]);e.target.value=''};
+
+function parsePages(str,total){
+  const m=(str||'').trim().match(/^(\d+)\s*(?:-|a)\s*(\d+)$/i);
+  if(m){let a=Math.max(1,+m[1]),b=Math.min(total,+m[2]);if(a<=b)return[a,b]}
+  const one=(str||'').trim().match(/^\d+$/);
+  if(one){const p=Math.min(total,Math.max(1,+one[0]));return[p,p]}
+  return[1,total];
+}
 
 async function readPDF(f){
   if(!f)return;
@@ -258,7 +268,18 @@ async function readPDF(f){
   let t='';
   try{
     const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
-    for(let i=1;i<=pdf.numPages;i++){const c=await(await pdf.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(' ')+' '}
+    const [from,to]=parsePages($('#pages').value,pdf.numPages);
+    for(let i=from;i<=to;i++){
+      const c=await(await pdf.getPage(i)).getTextContent();
+      // Une por líneas para que cada frase conserve su estructura
+      let line='',lastY=null;
+      c.items.forEach(x=>{
+        const y=x.transform?x.transform[5]:0;
+        if(lastY!==null&&Math.abs(y-lastY)>2){line+=' '}
+        line+=x.str+' ';lastY=y;
+      });
+      t+=line+' ';
+    }
   }catch(err){$('#status').textContent='No pude leer ese PDF. Necesita texto seleccionable (no un escaneo).';return}
   t=t.replace(/\s+/g,' ');
   if(t.length<200){$('#status').textContent='Encontré muy poco texto.';return}
@@ -272,7 +293,7 @@ async function readPDF(f){
     }
   }
   if(!items)items=ruleItems(t);
-  if(!items||items.length<2){$('#status').textContent='No pude armar ideas con este PDF.';return}
+  if(!items||items.length<2){$('#status').textContent='No pude armar ideas con este PDF. Prueba con la IA o con otras páginas.';return}
   S.items=items;S.round=0;S.file=name;S.text=t.slice(0,40000);S.chat=[];save();
   $('#status').textContent='Listo: '+items.length+' ideas preparadas.';
   home();pop();
@@ -287,7 +308,7 @@ async function gCall(body){
   return j.candidates[0].content.parts.map(p=>p.text||'').join('');
 }
 async function aiItems(text){
-  const prompt=`Eres un tutor para un estudiante con TDAH. Del siguiente material de clase, extrae las ${S.n} ideas más importantes, en orden. Cada idea debe ser CORTA y en lenguaje simple.
+  const prompt=`Eres un tutor para un estudiante con TDAH. Del siguiente material de clase, extrae las ${S.n} ideas más importantes, en orden. Ignora portadas, índices, encabezados repetidos, números de página y datos administrativos. Cada idea debe ser CORTA, útil para estudiar y en lenguaje simple.
 Responde SOLO con un arreglo JSON. Cada elemento: {"t":"idea explicada en 1-2 frases simples","q":"pregunta de comprensión corta","a":"respuesta correcta, corta","d":["distractor plausible 1","distractor plausible 2","distractor plausible 3"]}
 Idioma: el mismo del material.
 
@@ -298,9 +319,22 @@ ${text.slice(0,40000)}`;
   return arr.filter(x=>x.t&&x.q&&x.a&&Array.isArray(x.d)).map(x=>({t:x.t,q:x.q,a:String(x.a),opts:shuf([String(x.a),...x.d.slice(0,3).map(String)]),ai:1}));
 }
 
-/* ---------- Modo básico (sin IA) ---------- */
+/* ---------- Modo básico (sin IA), mejorado ---------- */
 function ruleItems(text){
-  const ss=(text.match(/[^.!?]+[.!?]/g)||[]).map(s=>s.trim()).filter(s=>s.length>50&&s.length<230);
+  let ss=(text.match(/[^.!?]+[.!?]/g)||[]).map(s=>s.trim());
+  const key=s=>s.toLowerCase().slice(0,40);
+  const count={};
+  ss.forEach(s=>{count[key(s)]=(count[key(s)]||0)+1});
+  const VERBO=/\b(es|son|era|fue|fueron|se|puede|pueden|permite|consiste|tiene|tienen|hay|está|están|significa|define|incluye|busca|ayuda|sirve|debe|deben|ocurre|genera|implica|cuenta|aplica|usa|utiliza)\b/i;
+  ss=ss.filter(s=>{
+    if(count[key(s)]>1)return false;
+    if(s.length<60||s.length>200)return false;
+    const w=s.split(/\s+/);
+    const caps=w.filter(x=>/^[A-ZÁÉÍÓÚÑ]/.test(x)).length;
+    if(caps/w.length>.35)return false;
+    if(/\d+\s*(temas|sesiones|horas|créditos)/i.test(s))return false;
+    return VERBO.test(s);
+  });
   if(ss.length<4)return null;
   const freq={};
   (text.toLowerCase().match(/[a-záéíóúñü]{5,}/g)||[]).forEach(w=>{if(!STOP.has(w))freq[w]=(freq[w]||0)+1});
@@ -312,7 +346,8 @@ function ruleItems(text){
     if(!ws.length)return null;
     const a=ws[0],dis=shuf(keys.filter(k=>k!==a)).slice(0,3);
     if(dis.length<3)return null;
-    return{t:s,q:s.replace(new RegExp(a,'i'),'_____'),a,opts:shuf([a,...dis])};
+    const q=s.replace(/[A-Za-záéíóúñüÁÉÍÓÚÑ]+/g,w=>w.toLowerCase()===a?'_____':w);
+    return{t:s,q,a,opts:shuf([a,...dis])};
   }).filter(Boolean);
 }
 
@@ -354,7 +389,7 @@ function openSession(){
 }
 const cur=()=>S.items.slice(R.r*PER,R.r*PER+PER);
 const bio=s=>S.bio?esc(s).replace(/[A-Za-zÁÉÍÓÚÑáéíóúñü]+/g,w=>{const k=Math.ceil(w.length/2);return `<b class="bo">${w.slice(0,k)}</b>${w.slice(k)}`}):esc(s);
-const withBlank=(q,fill)=>esc(q).replace('_____',fill);
+const withBlank=(q,fill)=>esc(q).split('_____').join(fill);
 const stepper=p=>{const o=['read','cards','quiz'],i=o.indexOf(p);
   return `<div class="steps">${['1 Leer','2 Practicar','3 Quiz'].map((t,k)=>`<div class="${k===i?'on':k<i?'ok':''}">${t}</div>`).join('')}</div>
   <div class="muted">Ronda ${R.r+1} de ${Math.ceil(S.items.length/PER)}</div>`};
@@ -366,18 +401,20 @@ function render(){
     cur().map((it,i)=>`<div class="idea"><em>${i+1}</em><div>${bio(it.t)}</div></div>`).join('')+
     `<div class="row"><button class="btn alt" id="say">Escuchar</button><button class="btn" id="nx">Ya leí</button></div></div>`;
     $('#say').onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(cur().map(x=>x.t).join(' '));u.lang='es-ES';u.rate=.95;speechSynthesis.speak(u)};
-    $('#nx').onclick=()=>{speechSynthesis.cancel();R.phase='cards';R.q=[...cur()];R.d=0;R.flip=false;render()};
+    $('#nx').onclick=()=>{speechSynthesis.cancel();R.phase='cards';R.q=[...cur()];R.d=0;R.flip=false;R.bad=new Set();render()};
   }
   else if(R.phase==='cards'){
-    if(!R.q.length){R.phase='quiz';R.qs=shuf(cur());R.i=0;R.sc=0;return render()}
+    if(!R.q.length){R.phase='quiz';R.qs=shuf(cur().filter(x=>!R.bad.has(x)));R.i=0;R.sc=0;return render()}
     const it=R.q[0];
     const front=withBlank(it.q,'<span class="blank">&nbsp;?&nbsp;</span>');
     const back=it.q.includes('_____')?withBlank(it.q,`<span class="blank">${esc(it.a)}</span>`):`<div class="muted">${esc(it.q)}</div><div><span class="blank">${esc(it.a)}</span></div><div class="muted">${esc(it.t)}</div>`;
     st.innerHTML=stepper('cards')+`<div class="bar"><i style="width:${R.d/cur().length*100}%"></i></div>
     <div class="card flash" id="fl">${R.flip?back:front}</div>
     ${R.flip?`<div class="rate"><button style="background:var(--g)" data-r="2">Lo sé</button><button style="background:var(--y)" data-r="1">Dudo</button><button style="background:var(--c)" data-r="0">Ni idea</button></div>`
-    :`<div class="muted" style="text-align:center">Piensa tu respuesta y toca la tarjeta</div>`}`;
+    :`<div class="muted" style="text-align:center">Piensa tu respuesta y toca la tarjeta</div><button class="btn alt" id="skip">Esta no tiene sentido, saltar</button>`}`;
     $('#fl').onclick=()=>{if(!R.flip){R.flip=true;render()}};
+    const sk=$('#skip');
+    if(sk)sk.onclick=()=>{const x=R.q.shift();R.bad.add(x);R.d++;R.flip=false;render()};
     $$('.rate button').forEach(b=>b.onclick=()=>{
       const r=+b.dataset.r,x=R.q.shift();
       if(r===2)R.d++;else R.q.splice(Math.min(r===1?3:2,R.q.length),0,x);
