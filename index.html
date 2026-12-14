@@ -290,9 +290,8 @@ async function readPDF(f){
     pages.forEach(p=>{
       p.forEach(l=>{
         const k=norm(l);
-        if(cnt[k]>=minRep&&pages.length>=4)return;       // encabezado o pie repetido
-        if(/^[\d\s\-–.]*$/.test(l))return;               // solo números de página
-        // Quitar viñetas y símbolos raros
+        if(pages.length>=4&&cnt[k]>=minRep)return;      // encabezado o pie repetido
+        if(/^[\d\s\-–.]*$/.test(l))return;              // solo números de página
         l=l.replace(/[‣▪▫●○■□◆◇►▸➢➤•·]/g,' ').replace(/\s+/g,' ').trim();
         if(l.length<3)return;
         t+=l+' ';
@@ -337,7 +336,7 @@ ${text.slice(0,40000)}`;
   return arr.filter(x=>x.t&&x.q&&x.a&&Array.isArray(x.d)).map(x=>({t:x.t,q:x.q,a:String(x.a),opts:shuf([String(x.a),...x.d.slice(0,3).map(String)]),ai:1}));
 }
 
-/* ---------- Modo básico (sin IA), mejorado ---------- */
+/* ---------- Modo básico (sin IA) ---------- */
 function ruleItems(text){
   let ss=(text.match(/[^.!?]+[.!?]/g)||[]).map(s=>s.trim());
   const key=s=>s.toLowerCase().slice(0,40);
@@ -351,8 +350,8 @@ function ruleItems(text){
     const caps=w.filter(x=>/^[A-ZÁÉÍÓÚÑ]/.test(x)).length;
     if(caps/w.length>.35)return false;
     if(/\d+\s*(temas|sesiones|horas|créditos)/i.test(s))return false;
-    if(/ideas clave|tema \d+\s*\.?$/i.test(s))return false;   // restos de pie de página
-if(/^(¿|por tanto|por ello|concretamente)/i.test(s))return false; // frases que dependen del contexto
+    if(/ideas clave|tema \d+\s*\.?$/i.test(s))return false;            // restos de pie de página
+    if(/^(¿|por tanto|por ello|concretamente)/i.test(s))return false;   // dependen del contexto
     return VERBO.test(s);
   });
   if(ss.length<4)return null;
