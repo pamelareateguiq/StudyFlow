@@ -1,4 +1,4 @@
-const V = 'studyflow-v5';
+const V = 'studyflow-v6';
 const CORE = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
