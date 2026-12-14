@@ -269,17 +269,35 @@ async function readPDF(f){
   try{
     const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
     const [from,to]=parsePages($('#pages').value,pdf.numPages);
+    const pages=[];
     for(let i=from;i<=to;i++){
       const c=await(await pdf.getPage(i)).getTextContent();
-      // Une por líneas para que cada frase conserve su estructura
-      let line='',lastY=null;
+      // Agrupar por líneas según la posición vertical
+      const lines=[];let cur='',lastY=null;
       c.items.forEach(x=>{
-        const y=x.transform?x.transform[5]:0;
-        if(lastY!==null&&Math.abs(y-lastY)>2){line+=' '}
-        line+=x.str+' ';lastY=y;
+        const y=x.transform?Math.round(x.transform[5]):0;
+        if(lastY!==null&&Math.abs(y-lastY)>3){lines.push(cur.trim());cur=''}
+        cur+=x.str+' ';lastY=y;
       });
-      t+=line+' ';
+      if(cur.trim())lines.push(cur.trim());
+      pages.push(lines);
     }
+    // Detectar líneas repetidas en muchas páginas (encabezados y pies)
+    const norm=l=>l.toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ').trim();
+    const cnt={};
+    pages.forEach(p=>new Set(p.map(norm)).forEach(k=>{cnt[k]=(cnt[k]||0)+1}));
+    const minRep=Math.max(3,Math.floor(pages.length*0.3));
+    pages.forEach(p=>{
+      p.forEach(l=>{
+        const k=norm(l);
+        if(cnt[k]>=minRep&&pages.length>=4)return;       // encabezado o pie repetido
+        if(/^[\d\s\-–.]*$/.test(l))return;               // solo números de página
+        // Quitar viñetas y símbolos raros
+        l=l.replace(/[‣▪▫●○■□◆◇►▸➢➤•·]/g,' ').replace(/\s+/g,' ').trim();
+        if(l.length<3)return;
+        t+=l+' ';
+      });
+    });
   }catch(err){$('#status').textContent='No pude leer ese PDF. Necesita texto seleccionable (no un escaneo).';return}
   t=t.replace(/\s+/g,' ');
   if(t.length<200){$('#status').textContent='Encontré muy poco texto.';return}
@@ -333,6 +351,8 @@ function ruleItems(text){
     const caps=w.filter(x=>/^[A-ZÁÉÍÓÚÑ]/.test(x)).length;
     if(caps/w.length>.35)return false;
     if(/\d+\s*(temas|sesiones|horas|créditos)/i.test(s))return false;
+    if(/ideas clave|tema \d+\s*\.?$/i.test(s))return false;   // restos de pie de página
+if(/^(¿|por tanto|por ello|concretamente)/i.test(s))return false; // frases que dependen del contexto
     return VERBO.test(s);
   });
   if(ss.length<4)return null;
