@@ -177,9 +177,10 @@
     <div class="muted">Saca tu clave gratis en aistudio.google.com/apikey. Se guarda solo en tu dispositivo. Con IA, el texto del PDF y tus mensajes se envían a Google.</div>
     <input type="password" id="key" placeholder="Pega tu API key aquí" autocomplete="off">
     <label class="lbl"><input type="checkbox" id="useai"> Usar IA al subir PDFs</label>
-    <span class="lbl">Modelo</span>
-    <input type="text" id="model" placeholder="gemini-2.5-flash">
-    <div class="muted">Si da error, prueba otro nombre de modelo de la lista de AI Studio.</div>
+    <span class="lbl">Modelo (déjalo vacío para que se elija solo)</span>
+    <input type="text" id="model" placeholder="Automático">
+    <div class="muted" id="modelState"></div>
+    <button class="btn alt" id="resetModel">Buscar modelo de nuevo</button>
   </div>
 
   <button class="btn alt" id="clrchat">Borrar el chat</button>
@@ -193,9 +194,11 @@ const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const shuf=a=>[...a].sort(()=>Math.random()-.5);
 const STOP=new Set('para como pero porque cuando donde entre sobre desde hasta este esta estos estas esto with from have this which también cada otro otra otros otras puede pueden tiene tienen será según además mismo misma hacer sido están muy más menos todo todos todas cual cuales sino aunque mediante través durante después antes dentro fuera ellos ellas nosotros'.split(' '));
-const D={items:[],xp:0,streak:0,last:'',theme:'crema',fs:18,bio:false,font:'',calm:false,round:0,file:'',n:12,mastered:0,key:'',useai:false,model:'gemini-2.5-flash',text:'',chat:[]};
+const D={items:[],xp:0,streak:0,last:'',theme:'crema',fs:18,bio:false,font:'',calm:false,round:0,file:'',n:12,mastered:0,key:'',useai:false,model:'',text:'',chat:[]};
 let S={...D};
 try{S={...D,...JSON.parse(localStorage.getItem('sf3')||'{}')}}catch(e){}
+// Migración: modelos viejos fijados ya no existen
+if(S.model==='gemini-2.5-flash'||S.model==='gemini-2.0-flash')S.model='';
 const save=()=>{try{localStorage.setItem('sf3',JSON.stringify(S))}catch(e){}};
 const PER=4;
 
@@ -207,6 +210,7 @@ function applyPrefs(){
   $('#pxp').textContent=S.xp+' XP';$('#pst').textContent='Racha '+S.streak;
   $('#fs').value=S.fs;$('#font').value=S.font;$('#bio').checked=S.bio;$('#calm').checked=S.calm;
   $('#key').value=S.key;$('#useai').checked=S.useai;$('#model').value=S.model;
+  $('#modelState').textContent=S.model?'Modelo en uso: '+S.model:'Se elegirá solo la primera vez que uses la IA.';
   $$('#themes button').forEach(b=>b.classList.toggle('sel',b.dataset.th===S.theme));
   $$('#nchips button').forEach(b=>b.classList.toggle('sel',+b.dataset.n===S.n));
   $('#aiState').textContent=(S.useai&&S.key)?'IA activada: ideas y preguntas más inteligentes.':'IA apagada: modo básico. Actívala en Ajustes.';
@@ -218,9 +222,10 @@ $('#font').onchange=e=>{S.font=e.target.value;save();applyPrefs()};
 $('#fs').oninput=e=>{S.fs=+e.target.value;save();applyPrefs()};
 $('#bio').onchange=e=>{S.bio=e.target.checked;save()};
 $('#calm').onchange=e=>{S.calm=e.target.checked;save();applyPrefs()};
-$('#key').onchange=e=>{S.key=e.target.value.trim();save();applyPrefs()};
+$('#key').onchange=e=>{S.key=e.target.value.trim();S.model='';save();applyPrefs()};
 $('#useai').onchange=e=>{S.useai=e.target.checked;save();applyPrefs()};
-$('#model').onchange=e=>{S.model=e.target.value.trim()||D.model;save();applyPrefs()};
+$('#model').onchange=e=>{S.model=e.target.value.trim();save();applyPrefs()};
+$('#resetModel').onclick=()=>{S.model='';save();applyPrefs()};
 $('#clrchat').onclick=()=>{S.chat=[];save();chatRender();$('#set').classList.remove('on')};
 $('#wipe').onclick=()=>{if(confirm('¿Borrar todo tu progreso, tus tarjetas y tu chat?')){S={...D};save();applyPrefs();home();chatRender()}};
 $('#nchips').onclick=e=>{if(e.target.dataset.n){S.n=+e.target.dataset.n;save();applyPrefs()}};
@@ -272,7 +277,6 @@ async function readPDF(f){
     const pages=[];
     for(let i=from;i<=to;i++){
       const c=await(await pdf.getPage(i)).getTextContent();
-      // Agrupar por líneas según la posición vertical
       const lines=[];let cur='',lastY=null;
       c.items.forEach(x=>{
         const y=x.transform?Math.round(x.transform[5]):0;
@@ -290,15 +294,16 @@ async function readPDF(f){
     pages.forEach(p=>{
       p.forEach(l=>{
         const k=norm(l);
-        if(pages.length>=4&&cnt[k]>=minRep)return;      // encabezado o pie repetido
-        if(/^[\d\s\-–.]*$/.test(l))return;              // solo números de página
+        if(pages.length>=4&&cnt[k]>=minRep)return;
+        if(/^[\d\s\-–.]*$/.test(l))return;
         l=l.replace(/[‣▪▫●○■□◆◇►▸➢➤•·]/g,' ').replace(/\s+/g,' ').trim();
         if(l.length<3)return;
         t+=l+' ';
       });
     });
   }catch(err){$('#status').textContent='No pude leer ese PDF. Necesita texto seleccionable (no un escaneo).';return}
-  t=t.replace(/\s+/g,' ');
+  // Limpieza extra: restos de "Ideas clave ... Tema N" pegados al texto
+  t=t.replace(/Ideas clave\s+[A-Za-zÁÉÍÓÚÑáéíóúñ\s]{3,80}?\s+Tema\s+\d+\.?/gi,' ').replace(/\s+/g,' ');
   if(t.length<200){$('#status').textContent='Encontré muy poco texto.';return}
   const name=f.name.replace(/\.pdf$/i,'');
   let items=null;
@@ -306,7 +311,7 @@ async function readPDF(f){
     $('#status').textContent='La IA está preparando tus ideas… (unos segundos)';
     try{items=await aiItems(t)}catch(err){
       $('#status').textContent='La IA falló ('+err.message+'). Uso el modo básico.';
-      await new Promise(r=>setTimeout(r,1800));
+      await new Promise(r=>setTimeout(r,2500));
     }
   }
   if(!items)items=ruleItems(t);
@@ -316,14 +321,42 @@ async function readPDF(f){
   home();pop();
 }
 
-/* ---------- IA (Gemini) ---------- */
-const gUrl=()=>`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.model)}:generateContent?key=${encodeURIComponent(S.key)}`;
-async function gCall(body){
-  const r=await fetch(gUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error.message.slice(0,90)}catch(e){}throw new Error(m)}
+/* ---------- IA (Gemini) con modelo automático ---------- */
+const gUrl=m=>`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(S.key)}`;
+
+async function pickModel(){
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(S.key)}`);
+  if(!r.ok)throw new Error('No pude listar modelos (HTTP '+r.status+'). Revisa tu clave.');
+  const j=await r.json();
+  const names=(j.models||[])
+    .filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'))
+    .map(m=>m.name.replace('models/',''))
+    .filter(n=>/^gemini-/.test(n)&&!/(embedding|image|tts|live|audio|vision|exp|preview|robotics|computer|thinking)/.test(n));
+  const score=n=>{
+    const v=parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1]);
+    const tipo=/flash/.test(n)&&!/lite/.test(n)?3:/flash/.test(n)?2:1;
+    return tipo*100+v;
+  };
+  names.sort((a,b)=>score(b)-score(a));
+  if(!names.length)throw new Error('Tu clave no tiene modelos disponibles.');
+  return names[0];
+}
+
+async function gCall(body,retry=true){
+  if(!S.model){S.model=await pickModel();save();applyPrefs()}
+  const r=await fetch(gUrl(S.model),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){
+    let m='HTTP '+r.status;try{m=(await r.json()).error.message}catch(e){}
+    if(retry&&(r.status===404||/no longer available|not found|not supported/i.test(m))){
+      S.model=await pickModel();save();applyPrefs();
+      return gCall(body,false);
+    }
+    throw new Error(m.slice(0,90));
+  }
   const j=await r.json();
   return j.candidates[0].content.parts.map(p=>p.text||'').join('');
 }
+
 async function aiItems(text){
   const prompt=`Eres un tutor para un estudiante con TDAH. Del siguiente material de clase, extrae las ${S.n} ideas más importantes, en orden. Ignora portadas, índices, encabezados repetidos, números de página y datos administrativos. Cada idea debe ser CORTA, útil para estudiar y en lenguaje simple.
 Responde SOLO con un arreglo JSON. Cada elemento: {"t":"idea explicada en 1-2 frases simples","q":"pregunta de comprensión corta","a":"respuesta correcta, corta","d":["distractor plausible 1","distractor plausible 2","distractor plausible 3"]}
@@ -350,8 +383,8 @@ function ruleItems(text){
     const caps=w.filter(x=>/^[A-ZÁÉÍÓÚÑ]/.test(x)).length;
     if(caps/w.length>.35)return false;
     if(/\d+\s*(temas|sesiones|horas|créditos)/i.test(s))return false;
-    if(/ideas clave|tema \d+\s*\.?$/i.test(s))return false;            // restos de pie de página
-    if(/^(¿|por tanto|por ello|concretamente)/i.test(s))return false;   // dependen del contexto
+    if(/ideas clave|tema \d+\s*\.?$/i.test(s))return false;
+    if(/^(¿|por tanto|por ello|concretamente)/i.test(s))return false;
     return VERBO.test(s);
   });
   if(ss.length<4)return null;
