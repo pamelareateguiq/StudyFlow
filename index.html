@@ -110,6 +110,9 @@
     <div class="card">
       <b>¿Cuántas ideas sacamos?</b>
       <div class="pick" id="nchips"><button data-n="8">8</button><button data-n="12">12</button><button data-n="20">20</button><button data-n="40">40</button></div>
+      <b style="display:block;margin-top:16px">Dificultad de las preguntas</b>
+      <div class="pick" id="dchips"><button data-d="1">Fácil</button><button data-d="2">Medio</button><button data-d="3">Difícil</button></div>
+      <div class="muted" style="margin-top:6px">Se aplica al subir el PDF. Con IA se nota mucho.</div>
       <b style="display:block;margin-top:16px">Páginas a usar (opcional)</b>
       <input type="text" id="pages" placeholder="Ej: 3-12 (para saltar portada e índice)" inputmode="text" autocomplete="off">
       <div class="muted" style="margin-top:6px">Escríbelo antes de subir el PDF. Déjalo vacío para usar todo.</div>
@@ -191,12 +194,12 @@ const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 const shuf=a=>[...a].sort(()=>Math.random()-.5);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const STOP=new Set('para como pero porque cuando donde entre sobre desde hasta este esta estos estas esto with from have this which también cada otro otra otros otras puede pueden tiene tienen será según además mismo misma hacer sido están muy más menos todo todos todas cual cuales sino aunque mediante través durante después antes dentro fuera ellos ellas nosotros'.split(' '));
-const D={items:[],xp:0,streak:0,last:'',theme:'crema',fs:18,bio:false,font:'',calm:false,round:0,file:'',n:12,mastered:0,key:'',useai:false,model:'',text:'',chat:[]};
+const D={items:[],xp:0,streak:0,last:'',theme:'crema',fs:18,bio:false,font:'',calm:false,round:0,file:'',n:12,diff:3,mastered:0,key:'',useai:false,model:'',text:'',chat:[]};
 let S={...D};
 try{S={...D,...JSON.parse(localStorage.getItem('sf3')||'{}')}}catch(e){}
 if(S.model==='gemini-2.5-flash'||S.model==='gemini-2.0-flash')S.model='';
 const save=()=>{try{localStorage.setItem('sf3',JSON.stringify(S))}catch(e){}};
-const PER=4;
+const PER=5;
 
 /* ---------- Ajustes ---------- */
 function applyPrefs(){
@@ -209,6 +212,7 @@ function applyPrefs(){
   $('#modelState').textContent=S.model?'Modelo en uso: '+S.model:'Se elegirá solo la primera vez que uses la IA.';
   $$('#themes button').forEach(b=>b.classList.toggle('sel',b.dataset.th===S.theme));
   $$('#nchips button').forEach(b=>b.classList.toggle('sel',+b.dataset.n===S.n));
+  $$('#dchips button').forEach(b=>b.classList.toggle('sel',+b.dataset.d===S.diff));
   $('#aiState').textContent=(S.useai&&S.key)?'IA activada: ideas y preguntas más inteligentes.':'IA apagada: modo básico. Actívala en Ajustes.';
 }
 $('#gear').onclick=()=>$('#set').classList.add('on');
@@ -225,6 +229,7 @@ $('#resetModel').onclick=()=>{S.model='';save();applyPrefs()};
 $('#clrchat').onclick=()=>{S.chat=[];save();chatRender();$('#set').classList.remove('on')};
 $('#wipe').onclick=()=>{if(confirm('¿Borrar todo tu progreso, tus tarjetas y tu chat?')){S={...D};save();applyPrefs();home();chatRender()}};
 $('#nchips').onclick=e=>{if(e.target.dataset.n){S.n=+e.target.dataset.n;save();applyPrefs()}};
+$('#dchips').onclick=e=>{if(e.target.dataset.d){S.diff=+e.target.dataset.d;save();applyPrefs()}};
 
 /* ---------- Navegación ---------- */
 function go(v){
@@ -369,20 +374,35 @@ function parseJSONArray(raw){
   const a=raw.indexOf('['),b=raw.lastIndexOf(']');
   if(a<0)throw new Error('respuesta sin formato');
   if(b>a){try{return JSON.parse(raw.slice(a,b+1))}catch(e){}}
-  // Reparar respuesta cortada: quedarse con los objetos completos
   const cut=raw.lastIndexOf('},');
   if(cut>a){try{return JSON.parse(raw.slice(a,cut+1)+']')}catch(e){}}
   throw new Error('respuesta incompleta');
 }
 
+const DIFF={
+  1:`NIVEL FÁCIL: preguntas directas de recuerdo sobre definiciones y datos básicos. Distractores razonables pero claramente distintos.`,
+  2:`NIVEL MEDIO: mezcla preguntas de definición con otras de comprensión ("¿cuál es la diferencia entre…?", "¿para qué sirve…?"). Distractores plausibles tomados del mismo material.`,
+  3:`NIVEL DIFÍCIL (importante):
+- Haz preguntas de comprensión y aplicación, no de simple recuerdo. Mezcla: "¿cuál es la diferencia entre…?", casos prácticos cortos ("Un vendedor se encuentra con… ¿qué debería hacer?") y "¿cuál NO es…?".
+- Los 3 distractores deben ser MUY plausibles: conceptos reales del mismo material, o errores típicos de quien estudió a medias. Nunca absurdos ni obviamente falsos.
+- Si la pregunta es de un tema, usa distractores tomados de OTROS temas del material.
+- Evita que la respuesta correcta repita palabras de la pregunta.`
+};
+
 async function aiItems(text){
-  const prompt=`Eres un tutor para un estudiante con TDAH. Del siguiente material de clase, extrae las ${S.n} ideas más importantes, en orden. Ignora portadas, índices, encabezados repetidos, números de página y datos administrativos. Cada idea debe ser CORTA, útil para estudiar y en lenguaje simple.
-Responde SOLO con un arreglo JSON. Cada elemento: {"t":"idea explicada en 1-2 frases simples","q":"pregunta de comprensión corta","a":"respuesta correcta, corta","d":["distractor plausible 1","distractor plausible 2","distractor plausible 3"]}
-Los distractores deben parecer respuestas posibles pero ser incorrectos. Idioma: el mismo del material.
+  const prompt=`Eres un tutor para un estudiante con TDAH. Del siguiente material de clase, extrae las ${S.n} ideas más importantes, en orden. Ignora portadas, índices, encabezados repetidos, números de página y datos administrativos. Cada idea debe ser CORTA y en lenguaje simple.
+Responde SOLO con un arreglo JSON. Cada elemento: {"t":"idea explicada en 1-2 frases simples","q":"pregunta","a":"respuesta correcta, corta","d":["distractor 1","distractor 2","distractor 3"]}
+
+${DIFF[S.diff]||DIFF[3]}
+
+REGLAS PARA LAS 4 OPCIONES (siempre):
+- Las 4 opciones deben tener longitud y estilo PARECIDOS. La correcta NO puede ser la más larga ni la más detallada.
+- Cada pregunta debe poder entenderse sola, sin ver el texto.
+- Idioma: el mismo del material.
 
 MATERIAL:
 ${text.slice(0,30000)}`;
-  const raw=await gCall({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.4,maxOutputTokens:8192}});
+  const raw=await gCall({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7,maxOutputTokens:8192}});
   const arr=parseJSONArray(raw);
   const out=arr.filter(x=>x&&x.t&&x.q&&x.a&&Array.isArray(x.d)&&x.d.length>=2).map(x=>({t:String(x.t),q:String(x.q),a:String(x.a),opts:shuf([String(x.a),...x.d.slice(0,3).map(String)]),ai:1}));
   if(out.length<2)throw new Error('la IA no armó preguntas');
